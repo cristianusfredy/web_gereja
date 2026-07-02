@@ -1,0 +1,248 @@
+generator client {
+    provider = "prisma-client-js"
+    binaryTargets = ["native", "linux-musl-arm64-openssl-3.0.x"]
+    output = "/home/ubuntu/web_gereja/nextjs_space/node_modules/.prisma/client"
+}
+
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+enum Role {
+  super_admin
+  admin_konten
+  bendahara
+  jemaat
+}
+
+enum ContentStatus {
+  draft
+  published
+  archived
+}
+
+enum NewsCategory {
+  berita
+  renungan
+  pengumuman
+}
+
+enum EventStatus {
+  draft
+  published
+  cancelled
+}
+
+enum TransactionType {
+  pemasukan
+  pengeluaran
+}
+
+enum TransactionStatus {
+  draft
+  pending_review
+  published
+  rejected
+}
+
+enum SubmissionStatus {
+  baru
+  dibaca
+  selesai
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  password      String
+  role          Role      @default(jemaat)
+  image         String?
+  lastLogin     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  news          News[]
+  schedules     MassSchedule[]
+  events        OmkEvent[]
+  galleryItems  GalleryItem[]
+  submittedTx   FinancialTransaction[] @relation("SubmittedTx")
+  reviewedTx    FinancialTransaction[] @relation("ReviewedTx")
+  auditLogs     AuditLog[]
+
+  accounts      Account[]
+  sessions      Session[]
+}
+
+model Account {
+  id                 String  @id @default(cuid())
+  userId             String
+  type               String
+  provider           String
+  providerAccountId  String
+  refresh_token      String? @db.Text
+  access_token       String? @db.Text
+  expires_at         Int?
+  token_type         String?
+  scope              String?
+  id_token           String? @db.Text
+  session_state      String?
+  user               User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model News {
+  id          String        @id @default(cuid())
+  title       String
+  slug        String        @unique
+  excerpt     String?
+  content     String        @db.Text
+  imageUrl    String?
+  category    NewsCategory  @default(berita)
+  status      ContentStatus @default(draft)
+  authorId    String?
+  author      User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  publishedAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status, category])
+  @@index([publishedAt])
+}
+
+model MassSchedule {
+  id               String   @id @default(cuid())
+  title            String
+  scheduleDatetime DateTime
+  location         String
+  presider         String?
+  notes            String?
+  isRecurring      Boolean  @default(false)
+  recurringDay     String?
+  createdById      String?
+  createdBy        User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([scheduleDatetime])
+}
+
+model OmkEvent {
+  id                   String      @id @default(cuid())
+  title                String
+  description          String      @db.Text
+  eventDate            DateTime
+  location             String?
+  registrationDeadline DateTime?
+  capacity             Int?
+  imageUrl             String?
+  status               EventStatus @default(draft)
+  organizerId          String?
+  organizer            User?       @relation(fields: [organizerId], references: [id], onDelete: SetNull)
+  rsvps                OmkRsvp[]
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  @@index([status, eventDate])
+}
+
+model OmkRsvp {
+  id        String   @id @default(cuid())
+  eventId   String
+  event     OmkEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name      String
+  email     String
+  phone     String?
+  notes     String?
+  createdAt DateTime @default(now())
+
+  @@index([eventId])
+}
+
+model GalleryItem {
+  id             String   @id @default(cuid())
+  title          String
+  description    String?
+  cloudStoragePath String
+  isPublic       Boolean  @default(true)
+  category       String?
+  uploadedById   String?
+  uploadedBy     User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([createdAt])
+}
+
+model FinancialTransaction {
+  id              String            @id @default(cuid())
+  type            TransactionType
+  amount          Decimal           @db.Decimal(14, 2)
+  description     String
+  category        String?
+  referenceNumber String?
+  transactionDate DateTime          @default(now())
+  receiptPath     String?
+  receiptPublic   Boolean           @default(false)
+  status          TransactionStatus @default(draft)
+  reviewNote      String?
+  submittedById   String?
+  submittedBy     User?             @relation("SubmittedTx", fields: [submittedById], references: [id], onDelete: SetNull)
+  reviewedById    String?
+  reviewedBy      User?             @relation("ReviewedTx", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt      DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([status, type])
+  @@index([transactionDate])
+}
+
+model ContactMessage {
+  id        String           @id @default(cuid())
+  name      String
+  email     String
+  subject   String?
+  message   String           @db.Text
+  status    SubmissionStatus @default(baru)
+  createdAt DateTime         @default(now())
+
+  @@index([status])
+}
+
+model PrayerRequest {
+  id        String           @id @default(cuid())
+  name      String
+  email     String?
+  category  String?
+  request   String           @db.Text
+  isAnonymous Boolean        @default(false)
+  status    SubmissionStatus @default(baru)
+  createdAt DateTime         @default(now())
+
+  @@index([status])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  entityType  String
+  entityId    String?
+  action      String
+  performedById String?
+  performedBy User?    @relation(fields: [performedById], references: [id], onDelete: SetNull)
+  details     String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  @@index([entityType])
+  @@index([createdAt])
+}
